@@ -1,0 +1,9 @@
+{
+  "name": "vpn-sub-generator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Генератор VPN-подписок для Vercel",
+  "engines": {
+    "node": ">=18.x"
+  }
+}
