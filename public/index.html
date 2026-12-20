@@ -62,7 +62,13 @@
       outline: none;
     }
     input:focus, textarea:focus { border-color: var(--accent); }
-    textarea {
+    .desc-area {
+      min-height: 120px;
+      resize: vertical;
+      line-height: 1.45;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .cfg-data {
       min-height: 120px;
       resize: vertical;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -142,8 +148,8 @@
     </div>
 
     <div class="frame">
-      <div class="frame-title">Описание подписки</div>
-      <input id="description" type="text" placeholder="Например: VIP серверы • автообновление каждые 12ч" />
+      <div class="frame-title">Описание подписки (Enter — новая строка)</div>
+      <textarea id="description" class="desc-area" placeholder="Строка 1: VIP серверы&#10;Строка 2: канал @bunker&#10;Строка 3: автообновление 12ч"></textarea>
     </div>
 
     <div class="grid-4">
@@ -283,7 +289,7 @@
 
       const payload = {
         title: document.getElementById('title').value.trim() || 'VIP',
-        description: document.getElementById('description').value.trim(),
+        description: document.getElementById('description').value,
         supportUrl: document.getElementById('supportUrl').value.trim(),
         trafficGB: Number(document.getElementById('trafficGB').value) || 0,
         usedGB: Number(document.getElementById('usedGB').value) || 0,
