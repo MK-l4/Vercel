@@ -94,6 +94,16 @@
     .btn-danger { background: var(--danger); padding: 8px 12px; font-size: 13px; }
     .row { display: flex; gap: 8px; margin-top: 8px; }
     .row input { flex: 1; font-family: monospace; font-size: 12px; }
+    .err-box {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid var(--danger);
+      color: #fecaca;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
     pre {
       background: var(--bg);
       border: 1px solid var(--border);
@@ -157,13 +167,15 @@
 
     <button id="genBtn" class="btn-ok" style="padding:13px;" onclick="generate()">Сгенерировать ссылку подписки</button>
 
+    <div id="errBox" class="err-box hidden"></div>
+
     <div id="outFrame" class="frame hidden">
-      <div class="frame-title">Короткая ссылка подписки (JSON)</div>
+      <div id="outTitle" class="frame-title">Ссылка подписки (JSON)</div>
       <div class="row">
         <input id="subUrl" type="text" readonly />
         <button onclick="copyField('subUrl')">Копировать</button>
       </div>
-      <div class="frame-title" style="margin-top:12px;">Предпросмотр сохранённого payload</div>
+      <div class="frame-title" style="margin-top:12px;">Предпросмотр payload</div>
       <pre id="preview"></pre>
     </div>
   </div>
@@ -175,6 +187,13 @@
         .replace(/"/g, '&quot;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
+    }
+
+    function toBase64Url(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      bytes.forEach((b) => (bin += String.fromCharCode(b)));
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 
     function addJsonCard(name = '', data = '') {
@@ -192,8 +211,20 @@
       list.appendChild(card);
     }
 
+    function showError(msg) {
+      const box = document.getElementById('errBox');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function hideError() {
+      document.getElementById('errBox').classList.add('hidden');
+    }
+
     async function generate() {
       const btn = document.getElementById('genBtn');
+      hideError();
+
       const cards = [...document.querySelectorAll('.json-card')];
       const configs = cards.map((card, i) => {
         const name = card.querySelector('.cfg-name').value.trim() || `JSON #${i + 1}`;
@@ -219,25 +250,45 @@
       btn.disabled = true;
       btn.textContent = 'Сохраняю...';
 
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+
       try {
         const res = await fetch('/api/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(payload),
+          signal: controller.signal
         });
 
-        const data = await res.json();
+        const rawText = await res.text();
+        let data = {};
+        try { data = JSON.parse(rawText); } catch {}
+
         if (!res.ok || !data.url) {
-          alert(data.error || 'Ошибка сохранения');
-          return;
+          throw new Error(`HTTP ${res.status}: ${data.error || rawText || 'Пустой ответ от /api/save'}`);
         }
 
+        document.getElementById('outTitle').textContent = 'Короткая ссылка подписки (JSON)';
         document.getElementById('subUrl').value = data.url;
         document.getElementById('preview').textContent = JSON.stringify(payload, null, 2);
         document.getElementById('outFrame').classList.remove('hidden');
-      } catch {
-        alert('Ошибка сети при сохранении подписки');
+      } catch (err) {
+        const reason = err?.name === 'AbortError' ? 'Таймаут запроса (12 сек)' : (err?.message || 'Ошибка сети');
+        const fallbackUrl = `${window.location.origin}/sub?data=${toBase64Url(JSON.stringify(payload))}`;
+
+        showError(
+          `Не удалось сохранить через /api/save (${reason}).\n` +
+          `Проверь на Vercel: Storage → Upstash Redis подключён к проекту и сделан Redeploy.\n` +
+          `Ниже сгенерирована резервная ссылка (без базы).`
+        );
+
+        document.getElementById('outTitle').textContent = 'Резервная ссылка (без Redis)';
+        document.getElementById('subUrl').value = fallbackUrl;
+        document.getElementById('preview').textContent = JSON.stringify(payload, null, 2);
+        document.getElementById('outFrame').classList.remove('hidden');
       } finally {
+        clearTimeout(timer);
         btn.disabled = false;
         btn.textContent = 'Сгенерировать ссылку подписки';
       }
