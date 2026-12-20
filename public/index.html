@@ -3,199 +3,310 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Генератор VPN-подписок (JSON)</title>
+  <title>Панель подписок — JSON</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
+      --bg: #0b1120;
+      --panel: #111827;
+      --frame: #1e293b;
+      --border: #334155;
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --border: #334155;
       --ok: #10b981;
+      --danger: #ef4444;
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body {
-      margin: 0;
-      padding: 20px;
-      background: var(--bg);
-      color: var(--text);
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 18px; }
+    .hidden { display: none !important; }
+
+    /* Экран входа */
+    .auth-wrap {
+      min-height: calc(100vh - 36px);
       display: flex;
+      align-items: center;
       justify-content: center;
     }
-    .container {
+    .auth-card {
       width: 100%;
-      max-width: 720px;
-      background: var(--card);
+      max-width: 360px;
+      background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 24px;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.4);
     }
-    h1 { margin: 0 0 6px; font-size: 22px; }
-    .subtitle { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
-    .grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-    }
-    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
-    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
-    label { font-size: 13px; color: var(--muted); font-weight: 500; }
-    input, textarea {
-      background: #0f172a;
+
+    /* Основная панель */
+    .app { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .frame {
+      background: var(--panel);
       border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .frame-title { font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 700px) { .grid-2, .grid-4 { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 480px) { .grid-2, .grid-4 { grid-template-columns: 1fr; } }
+
+    input, textarea {
+      width: 100%;
+      background: var(--bg);
       color: var(--text);
+      border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px 12px;
       font-size: 14px;
       outline: none;
     }
     input:focus, textarea:focus { border-color: var(--accent); }
-    textarea { min-height: 150px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-    button {
-      background: var(--accent);
-      color: white;
-      border: none;
-      border-radius: 10px;
-      padding: 12px 18px;
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
-      width: 100%;
-      transition: 0.15s;
+    textarea {
+      min-height: 120px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
     }
-    button:hover { background: var(--accent-hover); }
-    .result {
-      margin-top: 20px;
-      padding: 14px;
-      background: #0f172a;
+
+    .json-list { display: flex; flex-direction: column; gap: 12px; }
+    .json-card {
+      background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 12px;
-      display: none;
-    }
-    .result.show { display: block; }
-    .link-box {
-      display: flex;
-      gap: 8px;
-      margin-top: 8px;
-    }
-    .link-box input { flex: 1; font-family: monospace; font-size: 12px; }
-    .link-box button { width: auto; padding: 10px 14px; font-size: 13px; }
-    .btn-green { background: var(--ok); }
-    pre {
-      background: #020617;
       padding: 12px;
-      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .json-head { display: flex; gap: 8px; align-items: center; }
+    .json-head input { flex: 1; }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: var(--accent);
+    }
+    .btn-ok { background: var(--ok); }
+    .btn-danger { background: var(--danger); padding: 8px 12px; font-size: 13px; }
+    .btn-ghost { background: var(--frame); border: 1px solid var(--border); }
+    .row { display: flex; gap: 8px; margin-top: 8px; }
+    .row input { flex: 1; font-family: monospace; font-size: 12px; }
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
       overflow-x: auto;
       font-size: 12px;
-      color: #cbd5e1;
-      max-height: 240px;
+      max-height: 260px;
+      margin: 8px 0 0;
     }
+    .err { color: var(--danger); font-size: 13px; margin-top: 8px; }
+    .warn { color: #f59e0b; font-size: 13px; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>Генератор VPN-подписки</h1>
-    <div class="subtitle">Укажите параметры и конфиги — получите готовую JSON-ссылку для Vercel</div>
+  <div id="authScreen" class="auth-wrap">
+    <div class="auth-card">
+      <h2 style="margin:0 0 8px;">Вход в панель</h2>
+      <div style="color:var(--muted);font-size:13px;margin-bottom:14px;">Введите пароль из ADMIN_PASSWORD на Vercel</div>
+      <input id="passInput" type="password" placeholder="Пароль" onkeydown="if(event.key==='Enter')login()" />
+      <button style="width:100%;margin-top:10px;" onclick="login()">Войти</button>
+      <div id="authErr" class="err"></div>
+    </div>
+  </div>
 
-    <div class="grid">
-      <div class="field">
-        <label>Название подписки</label>
-        <input id="title" type="text" value="BUNKER VIP" placeholder="Например: BUNKER VIP" />
+  <div id="appScreen" class="app hidden">
+    <div class="topbar">
+      <h1 style="margin:0;font-size:20px;">Подписки JSON для Happ</h1>
+      <button class="btn-ghost" onclick="logout()">Выйти</button>
+    </div>
+
+    <div id="warnBox" class="frame warn hidden"></div>
+
+    <div class="grid-2">
+      <div class="frame">
+        <div class="frame-title">Название подписки</div>
+        <input id="title" type="text" value="BUNKER VIP" />
       </div>
-      <div class="field">
-        <label>Ссылка на поддержку / канал</label>
-        <input id="supportUrl" type="url" placeholder="https://t.me/your_channel" />
+      <div class="frame">
+        <div class="frame-title">Ссылка поддержки / канал</div>
+        <input id="supportUrl" type="url" placeholder="https://t.me/..." />
       </div>
     </div>
 
-    <div class="field">
-      <label>Описание</label>
-      <input id="description" type="text" placeholder="Описание или объявление в клиенте" />
+    <div class="frame">
+      <div class="frame-title">Описание подписки</div>
+      <input id="description" type="text" placeholder="Например: VIP серверы • автообновление каждые 12ч" />
     </div>
 
-    <div class="grid">
-      <div class="field">
-        <label>Трафик (ГБ всего)</label>
+    <div class="grid-4">
+      <div class="frame">
+        <div class="frame-title">Трафик (ГБ)</div>
         <input id="trafficGB" type="number" value="100" min="0" />
       </div>
-      <div class="field">
-        <label>Использовано (ГБ)</label>
+      <div class="frame">
+        <div class="frame-title">Использовано (ГБ)</div>
         <input id="usedGB" type="number" value="0" min="0" />
       </div>
-      <div class="field">
-        <label>Лимит устройств</label>
+      <div class="frame">
+        <div class="frame-title">Устройства</div>
         <input id="devices" type="number" value="3" min="1" />
       </div>
-      <div class="field">
-        <label>Срок действия (до даты)</label>
+      <div class="frame">
+        <div class="frame-title">Срок до</div>
         <input id="expireDate" type="date" value="2027-01-01" />
       </div>
     </div>
 
-    <div class="field">
-      <label>Конфиги (JSON-массив/объект или vless/vmess/trojan/hy2/ss построчно)</label>
-      <textarea id="configs" placeholder="vless://...&#10;hy2://...&#10;или вставьте готовый JSON"></textarea>
+    <div class="frame">
+      <div class="frame-title">
+        <span>JSON-конфиги (каждый придёт в Happ со своим именем)</span>
+        <button class="btn-ok" type="button" onclick="addJsonCard()">➕ Добавить</button>
+      </div>
+      <div id="jsonList" class="json-list"></div>
     </div>
 
-    <button onclick="generate()">Сгенерировать ссылку подписки</button>
+    <button class="btn-ok" style="padding:13px;" onclick="generate()">Сгенерировать ссылку подписки</button>
 
-    <div class="result" id="result">
-      <label>Готовая ссылка (JSON + заголовки подписки):</label>
-      <div class="link-box">
+    <div id="outFrame" class="frame hidden">
+      <div class="frame-title">Ссылка подписки (JSON)</div>
+      <div class="row">
         <input id="subUrl" type="text" readonly />
-        <button class="btn-green" onclick="copyText('subUrl')">Копировать</button>
+        <button onclick="copyField('subUrl')">Копировать</button>
       </div>
-
-      <label style="display:block; margin-top:12px;">Ссылка в формате Base64 (если конфиги указаны построчно):</label>
-      <div class="link-box">
-        <input id="subUrlB64" type="text" readonly />
-        <button onclick="copyText('subUrlB64')">Копировать</button>
-      </div>
-
-      <label style="display:block; margin-top:14px;">Предпросмотр JSON:</label>
+      <div class="frame-title" style="margin-top:12px;">Предпросмотр ответа</div>
       <pre id="preview"></pre>
     </div>
   </div>
 
   <script>
+    const TOKEN_KEY = 'bunker_admin_token';
+
+    function addJsonCard(name = '', data = '') {
+      const list = document.getElementById('jsonList');
+      const idx = list.children.length + 1;
+      const card = document.createElement('div');
+      card.className = 'json-card';
+      card.innerHTML = `
+        <div class="json-head">
+          <input class="cfg-name" type="text" placeholder="Название JSON #${idx} (например: EU-Fast)" value="${name.replace(/"/g, '&quot;')}" />
+          <button class="btn-danger" type="button" onclick="this.closest('.json-card').remove()">Удалить</button>
+        </div>
+        <textarea class="cfg-data" placeholder='{"remarks":"EU","outbounds":[...]}'>${data}</textarea>
+      `;
+      list.appendChild(card);
+    }
+
+    async function checkAuth() {
+      const token = sessionStorage.getItem(TOKEN_KEY) || '';
+      const res = await fetch('/api/auth', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      const info = await res.json();
+
+      if (!info.required) {
+        showApp(info.warning || '');
+        return;
+      }
+      if (info.authenticated) {
+        showApp('');
+      }
+    }
+
+    function showApp(warning) {
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('appScreen').classList.remove('hidden');
+      if (warning) {
+        const w = document.getElementById('warnBox');
+        w.textContent = warning;
+        w.classList.remove('hidden');
+      }
+      if (!document.getElementById('jsonList').children.length) {
+        addJsonCard('JSON #1', '');
+      }
+    }
+
+    async function login() {
+      const password = document.getElementById('passInput').value;
+      const errEl = document.getElementById('authErr');
+      errEl.textContent = '';
+
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.token) {
+        errEl.textContent = data.error || 'Ошибка входа';
+        return;
+      }
+      sessionStorage.setItem(TOKEN_KEY, data.token);
+      showApp('');
+    }
+
+    function logout() {
+      sessionStorage.removeItem(TOKEN_KEY);
+      location.reload();
+    }
+
     function toBase64Url(str) {
       const bytes = new TextEncoder().encode(str);
       let bin = '';
-      bytes.forEach(b => bin += String.fromCharCode(b));
+      bytes.forEach((b) => (bin += String.fromCharCode(b)));
       return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 
     function generate() {
+      const cards = [...document.querySelectorAll('.json-card')];
+      const configs = cards.map((card, i) => {
+        const name = card.querySelector('.cfg-name').value.trim() || `JSON #${i + 1}`;
+        const raw = card.querySelector('.cfg-data').value.trim();
+        let parsed = raw;
+        if (raw) {
+          try {
+            parsed = JSON.parse(raw);
+          } catch {
+            // оставляем как строку, если пользователь вставил не JSON
+          }
+        }
+        return { name, data: parsed };
+      });
+
       const payload = {
-        title: document.getElementById('title').value.trim(),
+        title: document.getElementById('title').value.trim() || 'VIP',
         description: document.getElementById('description').value.trim(),
         supportUrl: document.getElementById('supportUrl').value.trim(),
         trafficGB: Number(document.getElementById('trafficGB').value) || 0,
         usedGB: Number(document.getElementById('usedGB').value) || 0,
         devices: Number(document.getElementById('devices').value) || 1,
         expireDate: document.getElementById('expireDate').value,
-        configs: document.getElementById('configs').value.trim()
+        configs
       };
 
       const encoded = toBase64Url(JSON.stringify(payload));
-      const base = window.location.origin;
-      const jsonUrl = `${base}/sub?data=${encoded}`;
-      const b64Url = `${base}/sub?format=base64&data=${encoded}`;
+      const url = `${window.location.origin}/sub?data=${encoded}`;
 
-      document.getElementById('subUrl').value = jsonUrl;
-      document.getElementById('subUrlB64').value = b64Url;
+      document.getElementById('subUrl').value = url;
       document.getElementById('preview').textContent = JSON.stringify(payload, null, 2);
-      document.getElementById('result').classList.add('show');
+      document.getElementById('outFrame').classList.remove('hidden');
     }
 
-    function copyText(id) {
+    function copyField(id) {
       const el = document.getElementById(id);
       el.select();
       navigator.clipboard.writeText(el.value);
     }
+
+    checkAuth();
   </script>
 </body>
 </html>
