@@ -1,29 +1,47 @@
-export default function handler(req, res) {
+import crypto from 'crypto';
+
+function makeSig(uid, k, secret) {
+  return crypto
+    .createHmac('sha256', secret)
+    .update(`${uid}:${k}`)
+    .digest('hex')
+    .slice(0, 16);
+}
+
+export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const { data, format } = req.query;
-
-  let subData = {
-    title: 'BUNKER VIP',
-    description: 'Быстрый доступ',
-    trafficGB: 100,
-    usedGB: 0,
-    devices: 3,
-    expireDate: '2027-01-01',
-    supportUrl: '',
-    configs: []
-  };
-
-  if (data) {
-    try {
-      const jsonStr = Buffer.from(data, 'base64url').toString('utf-8');
-      subData = { ...subData, ...JSON.parse(jsonStr) };
-    } catch {
-      return res.status(400).json({ error: 'Неверный формат параметра data' });
-    }
+  const { uid, k, sig, format } = req.query;
+  if (!uid || !k || !sig) {
+    return res.status(400).json({ error: 'Не хватает параметров uid, k или sig' });
   }
+
+  const secret = process.env.SIGN_SECRET || process.env.ADMIN_PASSWORD || 'bunker-secret';
+  const expectedSig = makeSig(String(uid), String(k), secret);
+  if (sig !== expectedSig) {
+    return res.status(403).json({ error: 'Неверная подпись sig' });
+  }
+
+  const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!redisUrl || !redisToken) {
+    return res.status(500).json({ error: 'База Redis не подключена' });
+  }
+
+  const redisKey = `sub:${uid}:${k}`;
+  const upstashRes = await fetch(`${redisUrl}/get/${encodeURIComponent(redisKey)}`, {
+    headers: { Authorization: `Bearer ${redisToken}` }
+  });
+  const upstashJson = await upstashRes.json();
+
+  if (!upstashJson?.result) {
+    return res.status(404).json({ error: 'Подписка не найдена' });
+  }
+
+  const subData = typeof upstashJson.result === 'string'
+    ? JSON.parse(upstashJson.result)
+    : upstashJson.result;
 
   const gbToBytes = (gb) => Math.floor((Number(gb) || 0) * 1024 * 1024 * 1024);
   const totalBytes = gbToBytes(subData.trafficGB);
@@ -32,9 +50,10 @@ export default function handler(req, res) {
     ? Math.floor(new Date(subData.expireDate).getTime() / 1000)
     : 0;
 
-  const encodedTitle = 'base64:' + Buffer.from(subData.title || 'VIP Subscription', 'utf-8').toString('base64');
-  res.setHeader('Profile-Title', encodedTitle);
-  res.setHeader('Content-Disposition', 'attachment; filename="sub.json"');
+  res.setHeader(
+    'Profile-Title',
+    'base64:' + Buffer.from(subData.title || 'VIP', 'utf-8').toString('base64')
+  );
   res.setHeader(
     'Subscription-Userinfo',
     `upload=0; download=${usedBytes}; total=${totalBytes}; expire=${expireTimestamp}`
@@ -45,48 +64,39 @@ export default function handler(req, res) {
     res.setHeader('Support-Url', subData.supportUrl);
   }
   if (subData.description) {
-    res.setHeader('Announce', 'base64:' + Buffer.from(subData.description, 'utf-8').toString('base64'));
+    res.setHeader(
+      'Announce',
+      'base64:' + Buffer.from(subData.description, 'utf-8').toString('base64')
+    );
   }
 
-  const normalizedConfigs = Array.isArray(subData.configs)
+  const configs = Array.isArray(subData.configs)
     ? subData.configs.map((item, idx) => {
         const name = (item?.name || `JSON #${idx + 1}`).trim();
-        let parsed = item?.data ?? item;
-        if (typeof parsed === 'string') {
-          try {
-            parsed = JSON.parse(parsed);
-          } catch {
-            // оставляем строкой, если передали невалидный JSON или URI
-          }
+        let data = item?.data ?? item;
+        if (typeof data === 'string') {
+          try { data = JSON.parse(data); } catch {}
         }
-        return { name, config: parsed };
+        return typeof data === 'object' && data !== null
+          ? { remarks: name, ...data }
+          : { remarks: name, config: data };
       })
     : [];
 
-  if (format === 'lines') {
-    const lines = normalizedConfigs.map((c) =>
-      typeof c.config === 'string' ? c.config : JSON.stringify({ name: c.name, ...c.config })
-    );
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    return res.status(200).send(lines.join('\n'));
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (format === 'array') {
+    return res.status(200).json(configs);
   }
 
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
   return res.status(200).json({
     title: subData.title,
     description: subData.description,
+    devices: Number(subData.devices) || 1,
     traffic: {
       total_gb: Number(subData.trafficGB) || 0,
-      used_gb: Number(subData.usedGB) || 0,
-      total_bytes: totalBytes,
-      used_bytes: usedBytes
+      used_gb: Number(subData.usedGB) || 0
     },
-    devices: Number(subData.devices) || 1,
-    expire: {
-      date: subData.expireDate || null,
-      timestamp: expireTimestamp
-    },
-    support_url: subData.supportUrl || null,
-    profiles: normalizedConfigs
+    expire: subData.expireDate || null,
+    configs
   });
 }
