@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Генератор VPN-подписок (JSON)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --border: #334155;
+      --ok: #10b981;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 720px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .subtitle { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    label { font-size: 13px; color: var(--muted); font-weight: 500; }
+    input, textarea {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    textarea { min-height: 150px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+    button {
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      transition: 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    .result {
+      margin-top: 20px;
+      padding: 14px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: none;
+    }
+    .result.show { display: block; }
+    .link-box {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .link-box input { flex: 1; font-family: monospace; font-size: 12px; }
+    .link-box button { width: auto; padding: 10px 14px; font-size: 13px; }
+    .btn-green { background: var(--ok); }
+    pre {
+      background: #020617;
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 12px;
+      color: #cbd5e1;
+      max-height: 240px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Генератор VPN-подписки</h1>
+    <div class="subtitle">Укажите параметры и конфиги — получите готовую JSON-ссылку для Vercel</div>
+
+    <div class="grid">
+      <div class="field">
+        <label>Название подписки</label>
+        <input id="title" type="text" value="BUNKER VIP" placeholder="Например: BUNKER VIP" />
+      </div>
+      <div class="field">
+        <label>Ссылка на поддержку / канал</label>
+        <input id="supportUrl" type="url" placeholder="https://t.me/your_channel" />
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Описание</label>
+      <input id="description" type="text" placeholder="Описание или объявление в клиенте" />
+    </div>
+
+    <div class="grid">
+      <div class="field">
+        <label>Трафик (ГБ всего)</label>
+        <input id="trafficGB" type="number" value="100" min="0" />
+      </div>
+      <div class="field">
+        <label>Использовано (ГБ)</label>
+        <input id="usedGB" type="number" value="0" min="0" />
+      </div>
+      <div class="field">
+        <label>Лимит устройств</label>
+        <input id="devices" type="number" value="3" min="1" />
+      </div>
+      <div class="field">
+        <label>Срок действия (до даты)</label>
+        <input id="expireDate" type="date" value="2027-01-01" />
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Конфиги (JSON-массив/объект или vless/vmess/trojan/hy2/ss построчно)</label>
+      <textarea id="configs" placeholder="vless://...&#10;hy2://...&#10;или вставьте готовый JSON"></textarea>
+    </div>
+
+    <button onclick="generate()">Сгенерировать ссылку подписки</button>
+
+    <div class="result" id="result">
+      <label>Готовая ссылка (JSON + заголовки подписки):</label>
+      <div class="link-box">
+        <input id="subUrl" type="text" readonly />
+        <button class="btn-green" onclick="copyText('subUrl')">Копировать</button>
+      </div>
+
+      <label style="display:block; margin-top:12px;">Ссылка в формате Base64 (если конфиги указаны построчно):</label>
+      <div class="link-box">
+        <input id="subUrlB64" type="text" readonly />
+        <button onclick="copyText('subUrlB64')">Копировать</button>
+      </div>
+
+      <label style="display:block; margin-top:14px;">Предпросмотр JSON:</label>
+      <pre id="preview"></pre>
+    </div>
+  </div>
+
+  <script>
+    function toBase64Url(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      bytes.forEach(b => bin += String.fromCharCode(b));
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function generate() {
+      const payload = {
+        title: document.getElementById('title').value.trim(),
+        description: document.getElementById('description').value.trim(),
+        supportUrl: document.getElementById('supportUrl').value.trim(),
+        trafficGB: Number(document.getElementById('trafficGB').value) || 0,
+        usedGB: Number(document.getElementById('usedGB').value) || 0,
+        devices: Number(document.getElementById('devices').value) || 1,
+        expireDate: document.getElementById('expireDate').value,
+        configs: document.getElementById('configs').value.trim()
+      };
+
+      const encoded = toBase64Url(JSON.stringify(payload));
+      const base = window.location.origin;
+      const jsonUrl = `${base}/sub?data=${encoded}`;
+      const b64Url = `${base}/sub?format=base64&data=${encoded}`;
+
+      document.getElementById('subUrl').value = jsonUrl;
+      document.getElementById('subUrlB64').value = b64Url;
+      document.getElementById('preview').textContent = JSON.stringify(payload, null, 2);
+      document.getElementById('result').classList.add('show');
+    }
+
+    function copyText(id) {
+      const el = document.getElementById(id);
+      el.select();
+      navigator.clipboard.writeText(el.value);
+    }
+  </script>
+</body>
+</html>
