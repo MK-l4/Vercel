@@ -45,7 +45,16 @@
       border-radius: 14px;
       padding: 16px;
     }
-    .frame-title { font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .frame-title {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
     .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
     .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
     @media (max-width: 700px) { .grid-2, .grid-4 { grid-template-columns: 1fr 1fr; } }
@@ -166,8 +175,8 @@
         <input id="devices" type="number" value="3" min="1" />
       </div>
       <div class="frame">
-        <div class="frame-title">Срок до</div>
-        <input id="expireDate" type="date" value="2027-01-01" />
+        <div class="frame-title">Срок до (необязательно)</div>
+        <input id="expireDate" type="date" />
       </div>
     </div>
 
@@ -179,21 +188,29 @@
       <div id="jsonList" class="json-list"></div>
     </div>
 
-    <button class="btn-ok" style="padding:13px;" onclick="generate()">Сгенерировать ссылку подписки</button>
+    <button id="genBtn" class="btn-ok" style="padding:13px;" onclick="generate()">Сгенерировать ссылку подписки</button>
 
     <div id="outFrame" class="frame hidden">
-      <div class="frame-title">Ссылка подписки (JSON)</div>
+      <div class="frame-title">Короткая ссылка подписки (JSON)</div>
       <div class="row">
         <input id="subUrl" type="text" readonly />
         <button onclick="copyField('subUrl')">Копировать</button>
       </div>
-      <div class="frame-title" style="margin-top:12px;">Предпросмотр ответа</div>
+      <div class="frame-title" style="margin-top:12px;">Предпросмотр сохранённого payload</div>
       <pre id="preview"></pre>
     </div>
   </div>
 
   <script>
     const TOKEN_KEY = 'bunker_admin_token';
+
+    function escapeAttr(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
 
     function addJsonCard(name = '', data = '') {
       const list = document.getElementById('jsonList');
@@ -202,27 +219,30 @@
       card.className = 'json-card';
       card.innerHTML = `
         <div class="json-head">
-          <input class="cfg-name" type="text" placeholder="Название JSON #${idx} (например: EU-Fast)" value="${name.replace(/"/g, '&quot;')}" />
+          <input class="cfg-name" type="text" placeholder="Название JSON #${idx} (например: EU-Fast)" value="${escapeAttr(name)}" />
           <button class="btn-danger" type="button" onclick="this.closest('.json-card').remove()">Удалить</button>
         </div>
-        <textarea class="cfg-data" placeholder='{"remarks":"EU","outbounds":[...]}'>${data}</textarea>
+        <textarea class="cfg-data" placeholder='{"remarks":"EU","outbounds":[...]}'>${escapeAttr(data)}</textarea>
       `;
       list.appendChild(card);
     }
 
     async function checkAuth() {
       const token = sessionStorage.getItem(TOKEN_KEY) || '';
-      const res = await fetch('/api/auth', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      const info = await res.json();
-
-      if (!info.required) {
-        showApp(info.warning || '');
-        return;
-      }
-      if (info.authenticated) {
-        showApp('');
+      try {
+        const res = await fetch('/api/auth', {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        const info = await res.json();
+        if (!info.required) {
+          showApp(info.warning || '');
+          return;
+        }
+        if (info.authenticated) {
+          showApp('');
+        }
+      } catch {
+        document.getElementById('authErr').textContent = 'Не удалось проверить авторизацию';
       }
     }
 
@@ -244,19 +264,22 @@
       const errEl = document.getElementById('authErr');
       errEl.textContent = '';
 
-      const res = await fetch('/api/auth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password })
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.token) {
-        errEl.textContent = data.error || 'Ошибка входа';
-        return;
+      try {
+        const res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.token) {
+          errEl.textContent = data.error || 'Ошибка входа';
+          return;
+        }
+        sessionStorage.setItem(TOKEN_KEY, data.token);
+        showApp('');
+      } catch {
+        errEl.textContent = 'Ошибка сети при входе';
       }
-      sessionStorage.setItem(TOKEN_KEY, data.token);
-      showApp('');
     }
 
     function logout() {
@@ -264,25 +287,15 @@
       location.reload();
     }
 
-    function toBase64Url(str) {
-      const bytes = new TextEncoder().encode(str);
-      let bin = '';
-      bytes.forEach((b) => (bin += String.fromCharCode(b)));
-      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    }
-
-    function generate() {
+    async function generate() {
+      const btn = document.getElementById('genBtn');
       const cards = [...document.querySelectorAll('.json-card')];
       const configs = cards.map((card, i) => {
         const name = card.querySelector('.cfg-name').value.trim() || `JSON #${i + 1}`;
         const raw = card.querySelector('.cfg-data').value.trim();
         let parsed = raw;
         if (raw) {
-          try {
-            parsed = JSON.parse(raw);
-          } catch {
-            // оставляем как строку, если пользователь вставил не JSON
-          }
+          try { parsed = JSON.parse(raw); } catch {}
         }
         return { name, data: parsed };
       });
@@ -298,18 +311,41 @@
         configs
       };
 
-      const encoded = toBase64Url(JSON.stringify(payload));
-      const url = `${window.location.origin}/sub?data=${encoded}`;
+      const token = sessionStorage.getItem(TOKEN_KEY) || '';
+      btn.disabled = true;
+      btn.textContent = 'Сохраняю...';
 
-      document.getElementById('subUrl').value = url;
-      document.getElementById('preview').textContent = JSON.stringify(payload, null, 2);
-      document.getElementById('outFrame').classList.remove('hidden');
+      try {
+        const res = await fetch('/api/save', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.url) {
+          alert(data.error || 'Ошибка сохранения');
+          return;
+        }
+
+        document.getElementById('subUrl').value = data.url;
+        document.getElementById('preview').textContent = JSON.stringify(payload, null, 2);
+        document.getElementById('outFrame').classList.remove('hidden');
+      } catch {
+        alert('Ошибка сети при сохранении подписки');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Сгенерировать ссылку подписки';
+      }
     }
 
     function copyField(id) {
       const el = document.getElementById(id);
       el.select();
-      navigator.clipboard.writeText(el.value);
+      navigator.clipboard?.writeText(el.value);
     }
 
     checkAuth();
