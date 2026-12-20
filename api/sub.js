@@ -1,12 +1,10 @@
 export default function handler(req, res) {
-  // Разрешаем CORS
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   const { data, format } = req.query;
 
-  // Значения по умолчанию, если ссылка открыта без параметров
   let subData = {
     title: 'BUNKER VIP',
     description: 'Быстрый доступ',
@@ -15,19 +13,18 @@ export default function handler(req, res) {
     devices: 3,
     expireDate: '2027-01-01',
     supportUrl: '',
-    configs: ''
+    configs: []
   };
 
   if (data) {
     try {
       const jsonStr = Buffer.from(data, 'base64url').toString('utf-8');
       subData = { ...subData, ...JSON.parse(jsonStr) };
-    } catch (e) {
+    } catch {
       return res.status(400).json({ error: 'Неверный формат параметра data' });
     }
   }
 
-  // Расчет байтов для заголовка Subscription-Userinfo
   const gbToBytes = (gb) => Math.floor((Number(gb) || 0) * 1024 * 1024 * 1024);
   const totalBytes = gbToBytes(subData.trafficGB);
   const usedBytes = gbToBytes(subData.usedGB);
@@ -35,10 +32,9 @@ export default function handler(req, res) {
     ? Math.floor(new Date(subData.expireDate).getTime() / 1000)
     : 0;
 
-  // Заголовки, которые читают клиенты (Happ, v2rayNG, Nekobox, Streisand и др.)
   const encodedTitle = 'base64:' + Buffer.from(subData.title || 'VIP Subscription', 'utf-8').toString('base64');
   res.setHeader('Profile-Title', encodedTitle);
-  res.setHeader('Content-Disposition', `attachment; filename="sub.json"`);
+  res.setHeader('Content-Disposition', 'attachment; filename="sub.json"');
   res.setHeader(
     'Subscription-Userinfo',
     `upload=0; download=${usedBytes}; total=${totalBytes}; expire=${expireTimestamp}`
@@ -52,28 +48,29 @@ export default function handler(req, res) {
     res.setHeader('Announce', 'base64:' + Buffer.from(subData.description, 'utf-8').toString('base64'));
   }
 
-  // Парсим конфиги
-  let parsedConfigs = subData.configs;
-  if (typeof subData.configs === 'string') {
-    const trimmed = subData.configs.trim();
-    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-      try {
-        parsedConfigs = JSON.parse(trimmed);
-      } catch {
-        parsedConfigs = trimmed.split('\n').map(l => l.trim()).filter(Boolean);
-      }
-    } else {
-      parsedConfigs = trimmed.split('\n').map(l => l.trim()).filter(Boolean);
-    }
-  }
+  const normalizedConfigs = Array.isArray(subData.configs)
+    ? subData.configs.map((item, idx) => {
+        const name = (item?.name || `JSON #${idx + 1}`).trim();
+        let parsed = item?.data ?? item;
+        if (typeof parsed === 'string') {
+          try {
+            parsed = JSON.parse(parsed);
+          } catch {
+            // оставляем строкой, если передали невалидный JSON или URI
+          }
+        }
+        return { name, config: parsed };
+      })
+    : [];
 
-  // Если запрошен чистый base64 (например для старых v2ray клиентов: /sub?format=base64&data=...)
-  if (format === 'base64' && Array.isArray(parsedConfigs)) {
+  if (format === 'lines') {
+    const lines = normalizedConfigs.map((c) =>
+      typeof c.config === 'string' ? c.config : JSON.stringify({ name: c.name, ...c.config })
+    );
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    return res.status(200).send(Buffer.from(parsedConfigs.join('\n'), 'utf-8').toString('base64'));
+    return res.status(200).send(lines.join('\n'));
   }
 
-  // По умолчанию отдаем структурированный JSON
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   return res.status(200).json({
     title: subData.title,
@@ -90,6 +87,6 @@ export default function handler(req, res) {
       timestamp: expireTimestamp
     },
     support_url: subData.supportUrl || null,
-    configs: parsedConfigs
+    profiles: normalizedConfigs
   });
 }
