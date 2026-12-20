@@ -20,23 +20,6 @@
     body { margin: 0; background: var(--bg); color: var(--text); padding: 18px; }
     .hidden { display: none !important; }
 
-    /* Экран входа */
-    .auth-wrap {
-      min-height: calc(100vh - 36px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .auth-card {
-      width: 100%;
-      max-width: 360px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 24px;
-    }
-
-    /* Основная панель */
     .app { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
     .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .frame {
@@ -109,7 +92,6 @@
     }
     .btn-ok { background: var(--ok); }
     .btn-danger { background: var(--danger); padding: 8px 12px; font-size: 13px; }
-    .btn-ghost { background: var(--frame); border: 1px solid var(--border); }
     .row { display: flex; gap: 8px; margin-top: 8px; }
     .row input { flex: 1; font-family: monospace; font-size: 12px; }
     pre {
@@ -122,28 +104,13 @@
       max-height: 260px;
       margin: 8px 0 0;
     }
-    .err { color: var(--danger); font-size: 13px; margin-top: 8px; }
-    .warn { color: #f59e0b; font-size: 13px; }
   </style>
 </head>
 <body>
-  <div id="authScreen" class="auth-wrap">
-    <div class="auth-card">
-      <h2 style="margin:0 0 8px;">Вход в панель</h2>
-      <div style="color:var(--muted);font-size:13px;margin-bottom:14px;">Введите пароль из ADMIN_PASSWORD на Vercel</div>
-      <input id="passInput" type="password" placeholder="Пароль" onkeydown="if(event.key==='Enter')login()" />
-      <button style="width:100%;margin-top:10px;" onclick="login()">Войти</button>
-      <div id="authErr" class="err"></div>
-    </div>
-  </div>
-
-  <div id="appScreen" class="app hidden">
+  <div class="app">
     <div class="topbar">
       <h1 style="margin:0;font-size:20px;">Подписки JSON для Happ</h1>
-      <button class="btn-ghost" onclick="logout()">Выйти</button>
     </div>
-
-    <div id="warnBox" class="frame warn hidden"></div>
 
     <div class="grid-2">
       <div class="frame">
@@ -202,8 +169,6 @@
   </div>
 
   <script>
-    const TOKEN_KEY = 'bunker_admin_token';
-
     function escapeAttr(str) {
       return String(str)
         .replace(/&/g, '&amp;')
@@ -225,66 +190,6 @@
         <textarea class="cfg-data" placeholder='{"remarks":"EU","outbounds":[...]}'>${escapeAttr(data)}</textarea>
       `;
       list.appendChild(card);
-    }
-
-    async function checkAuth() {
-      const token = sessionStorage.getItem(TOKEN_KEY) || '';
-      try {
-        const res = await fetch('/api/auth', {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
-        const info = await res.json();
-        if (!info.required) {
-          showApp(info.warning || '');
-          return;
-        }
-        if (info.authenticated) {
-          showApp('');
-        }
-      } catch {
-        document.getElementById('authErr').textContent = 'Не удалось проверить авторизацию';
-      }
-    }
-
-    function showApp(warning) {
-      document.getElementById('authScreen').classList.add('hidden');
-      document.getElementById('appScreen').classList.remove('hidden');
-      if (warning) {
-        const w = document.getElementById('warnBox');
-        w.textContent = warning;
-        w.classList.remove('hidden');
-      }
-      if (!document.getElementById('jsonList').children.length) {
-        addJsonCard('JSON #1', '');
-      }
-    }
-
-    async function login() {
-      const password = document.getElementById('passInput').value;
-      const errEl = document.getElementById('authErr');
-      errEl.textContent = '';
-
-      try {
-        const res = await fetch('/api/auth', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.token) {
-          errEl.textContent = data.error || 'Ошибка входа';
-          return;
-        }
-        sessionStorage.setItem(TOKEN_KEY, data.token);
-        showApp('');
-      } catch {
-        errEl.textContent = 'Ошибка сети при входе';
-      }
-    }
-
-    function logout() {
-      sessionStorage.removeItem(TOKEN_KEY);
-      location.reload();
     }
 
     async function generate() {
@@ -311,17 +216,13 @@
         configs
       };
 
-      const token = sessionStorage.getItem(TOKEN_KEY) || '';
       btn.disabled = true;
       btn.textContent = 'Сохраняю...';
 
       try {
         const res = await fetch('/api/save', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
 
@@ -348,7 +249,7 @@
       navigator.clipboard?.writeText(el.value);
     }
 
-    checkAuth();
+    addJsonCard('JSON #1', '');
   </script>
 </body>
 </html>
